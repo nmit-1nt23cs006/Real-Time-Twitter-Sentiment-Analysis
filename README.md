@@ -8,13 +8,30 @@ Follow a sample tweet from a Python producer through Kafka and Spark Structured 
 
 **Local pipeline** — Run the producer, Kafka broker and Spark job below to process a stream of synthetic tweets.
 
+## How the streaming pipeline works
+
 ```mermaid
-flowchart LR
- A[Python producer] --> B[Kafka topic]
- B --> C[Spark Structured Streaming]
- C --> D[Scala sentiment function]
- D --> E[Console output]
+flowchart TD
+    A["Python producer samples a tweet"] --> B[("Kafka · twitter-topic")]
+    B --> C["Spark Structured Streaming reads the message"]
+    C --> D["Clean text and collect unique lowercase words"]
+    D --> E["Count positive and negative keyword matches"]
+    E --> F{"Which count is higher?"}
+    F -->|Positive| G["Positive"]
+    F -->|Equal| H["Neutral"]
+    F -->|Negative| I["Negative"]
+    G --> J["Print tweet and sentiment to the console"]
+    H --> J
+    I --> J
+    classDef positive fill:#dcfce7,stroke:#15803d,color:#14532d
+    classDef negative fill:#fee2e2,stroke:#b91c1c,color:#7f1d1d
+    classDef neutral fill:#e2e8f0,stroke:#64748b,color:#1e293b
+    class G positive
+    class H neutral
+    class I negative
 ```
+
+For example, `good good bad` is **Neutral**. The Scala function counts each distinct word once, so one positive match ties with one negative match.
 
 ## 1. Folder Structure
 
