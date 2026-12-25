@@ -258,7 +258,7 @@ function flushBatch() {
 }
 
 function tick() {
-  if (paused) return;
+  if (paused || document.hidden) return;
   const now = performance.now();
   // Limit catch-up after a suspended tab so returning never creates a burst.
   elapsed += Math.min(1000, now - previous);
@@ -276,14 +276,33 @@ function tick() {
 
 select("#pause").onclick = () => {
   paused = !paused;
-  previous = performance.now();
+  syncTimer();
   select("#pause").textContent = paused ? "Resume" : "Pause";
   select("#state").textContent = paused ? "Ⅱ Paused" : "● Running";
 };
 
 select("#results").insertRow().insertCell().colSpan = 3;
 select("#results td").textContent = "Waiting for the first five-second batch…";
-tick();
-setInterval(tick, 100);
+let timer = null;
+
+function stopTimer() {
+  clearInterval(timer);
+  timer = null;
+}
+
+function syncTimer() {
+  if (paused || document.hidden) {
+    stopTimer();
+  } else if (timer === null) {
+    previous = performance.now();
+    tick();
+    timer = setInterval(tick, 100);
+  }
+}
+
+document.addEventListener("visibilitychange", syncTimer);
+window.addEventListener("pagehide", stopTimer);
+window.addEventListener("pageshow", syncTimer);
+syncTimer();
 </script>
 </html>
