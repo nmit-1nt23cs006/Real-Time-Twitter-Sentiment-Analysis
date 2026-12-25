@@ -2,137 +2,161 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Twitter sentiment analysis</title>
+<title>Kafka to Spark · Twitter sentiment pipeline</title>
 <style>
-* { box-sizing:border-box }
-body { background:#f5f6fa; color:#192342; margin:0; font:16px/1.55 system-ui,sans-serif }
-main { width:min(940px,92%); margin:5vh auto }
-header,form,li { display:flex; align-items:center; justify-content:space-between; gap:12px }
-header { color:#4855ba; font-weight:650 }
-a { color:inherit }
-h1 { font-size:clamp(30px,5vw,52px); letter-spacing:-.05em; margin:28px 0 18px }
-section { padding:clamp(16px,3vw,32px); background:white; border:1px solid #dfe2ee; border-radius:20px; margin:18px 0 }
-button,input { padding:13px 17px; font:inherit; border-radius:10px; border:1px solid #ccd1df }
-input { flex:1; min-width:0 }
-button { cursor:pointer; background:#424cbd; color:white; border:0; font-weight:600 }
-#toggle { background:#eff0fd; color:#384293; padding:8px 16px }
-output { display:block; margin-top:10px }
-#stats { display:flex; justify-content:space-between; margin:22px 0 12px; font-weight:600 }
-#bar { display:flex; overflow:hidden; border-radius:8px; height:14px }
-.Positive { color:#007556; --fill:#23bc91 }
-.Negative { color:#b12b52; --fill:#f46a89 }
-.Neutral { color:#52608a; --fill:#98a6d6 }
-#bar span { background:var(--fill) }
-ul { padding:0; margin-bottom:0 }
-li { padding:15px 0; border-top:1px solid #e6e8ef; overflow-wrap:anywhere }
-small { color:#57627b }
-@media(max-width:540px) { form {align-items:stretch;flex-direction:column} #stats,li {font-size:13px} li b {flex-shrink:0} }
+* {box-sizing:border-box}
+body {margin:0;background:#0b1220;color:#edf3ff;font:16px/1.55 system-ui,sans-serif}
+main {width:min(1080px,92%);margin:0 auto 60px}
+header,footer,.row {display:flex;align-items:center;justify-content:space-between;gap:12px}
+header {padding:22px 0;border-bottom:1px solid #283449}
+a,small,.caption {color:#abbbd4}
+a {text-underline-offset:4px}
+strong,em {color:#6ee4c2;font-style:normal}
+h1 {font-size:clamp(32px,5vw,54px);letter-spacing:-.05em;line-height:1.12;margin:34px 0 10px}
+p {margin:6px 0 20px;color:#bdcce1}
+button {cursor:pointer;color:inherit;background:#182337;border:1px solid #35435d;border-radius:11px;font:inherit;padding:10px 18px}
+button:hover {border-color:#6ee4c2}
+button:disabled {opacity:.38;cursor:default}
+nav {display:grid;grid-template-columns:repeat(4,1fr);gap:32px;margin:30px 0 22px}
+nav button {position:relative;text-align:left;padding:18px;display:grid;gap:5px}
+nav button:not(:last-child):after {content:'→';position:absolute;right:-28px;top:40%;color:#7990b0;font-size:22px}
+nav b {font-size:19px}
+nav i {font:700 22px monospace;color:var(--ink);margin-bottom:8px}
+nav button[aria-current=step] {border-color:var(--ink);background:color-mix(in srgb,var(--ink) 10%,#101a2c);box-shadow:inset 0 -3px var(--ink)}
+article {background:#121e31;border:1px solid #2c3e57;border-radius:16px;padding:clamp(16px,3vw,30px)}
+h2 {margin:4px 0;font-size:24px;letter-spacing:-.03em}
+code,.caption {font:14px/1.6 ui-monospace,monospace}
+code {display:block;background:#080f1b;color:#91e6ce;padding:15px;border-radius:8px;overflow-wrap:anywhere;white-space:pre-wrap}
+table {border-collapse:collapse;width:100%;margin:15px 0}
+td,th {text-align:left;border-bottom:1px solid #2a3950;padding:12px 8px}
+th {color:#99abc7;font-size:13px}
+td:first-child {color:#adbdff;font-family:monospace}
+footer {margin-top:20px}
+#next {background:#6ee4c2;color:#071f20;font-weight:700}
+.Negative {color:#ff93a4}
+.Positive {color:#6ee4c2}
+.Neutral {color:#acbde1}
+@media(max-width:740px){
+nav {grid-template-columns:1fr;gap:12px}
+nav button {display:flex;align-items:center;gap:10px;padding:10px}
+nav button:not(:last-child):after {content:none}
+nav small {margin-left:auto}
+nav i {margin:0;font-size:17px}
+nav b {font-size:16px}
+table {font-size:13px}
+td,th {padding:9px 3px;overflow-wrap:anywhere}
+header,footer {font-size:14px}
+footer button {padding:10px}
+}
 </style>
 <main>
-<header>Tweet analysis <a href="https://github.com/nmit-1nt23cs006/Real-Time-Twitter-Sentiment-Analysis">GitHub ↗</a></header>
-<h1>Twitter sentiment analysis</h1>
-<section>
-<form><input aria-label="Tweet text" placeholder="Type a tweet to test its sentiment" maxlength="500" required>
-<button>Analyze</button></form>
-<output>Each distinct keyword counts once. A tie gives a neutral result.</output>
-</section>
-<section>
-<header>Sample stream <button id="toggle">Pause</button></header>
-<div id="stats"></div>
-<div id="bar"></div>
-<ul></ul>
-<small>Simulated tweets from the Python producer. Counts reflect the six visible samples. Analysis runs in your browser using the Scala classifier’s keyword rules.</small>
-</section>
+<header><strong>Twitter sentiment pipeline</strong><a href="https://github.com/nmit-1nt23cs006/Real-Time-Twitter-Sentiment-Analysis">Source code ↗</a></header>
+<h1>From Kafka to Spark</h1>
+<p>Follow three sample tweets through one micro-batch. Select a stage to inspect its records and code. This walkthrough uses fixed examples and runs entirely in your browser.</p>
+<nav aria-label="Pipeline stages">
+<button style="--ink:#83baff"><i>{ }</i><b>Python producer</b><small>Publish tweets</small></button>
+<button style="--ink:#c5a3ff"><i>▥</i><b>Apache Kafka</b><small>twitter-topic</small></button>
+<button style="--ink:#ffae69"><i>✦</i><b>Apache Spark</b><small>Structured Streaming</small></button>
+<button style="--ink:#6ee4c2"><i>&gt;_</i><b>Console</b><small>Append results</small></button>
+</nav>
+<article aria-live="polite">
+<div class="row"><span class="caption" id="position"></span><a id="source">View source ↗</a></div>
+<h2></h2>
+<p id="detail"></p>
+<code></code>
+<table><thead></thead><tbody></tbody></table>
+<footer><button id="back">← Back</button><button id="next"></button></footer>
+</article>
 </main>
 <script>
+
 const positive = new Set(["good","happy","love","great","awesome","excellent","amazing","fantastic","wonderful","best"]);
 const negative = new Set(["bad","sad","hate","worst","terrible","horrible","awful","disgusting","poor","ugly"]);
-const samples = [
-  "I love AI and machine learning so much!",
+
+const tweets = [
   "This is an awesome day, feeling great!",
-  "Spark is fantastic for big data processing",
-  "I am so happy with the new Python release",
-  "This coffee is wonderful, best morning ever",
-  "What an amazing concert last night, loved it!",
-  "The new phone is great, excellent camera quality",
-  "Feeling happy and positive today, good vibes only",
-  "Just got a promotion! This is wonderful news",
-  "The food here is excellent, absolutely love this place",
   "I hate traffic jams so much, this is the worst",
-  "This laptop is terrible, worst purchase I ever made",
-  "Feeling really sad and tired today",
-  "The customer service was awful and horrible",
-  "I hate when apps crash with no warning",
-  "This is the worst movie I have ever seen",
-  "Bad weather ruined our entire trip, so sad",
-  "Disgusting food quality, would not recommend",
-  "The network is down again, this is terrible",
-  "I hate Mondays, such a bad start to the week",
-  "Just read an interesting article about space",
-  "Going to the gym later today",
-  "Watched a documentary about oceans",
-  "Trying out a new recipe tonight",
-  "The meeting is rescheduled to Thursday"
+  "Going to the gym later today"
 ];
 
-function classify(text) {
-  const words = new Set(text.toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/));
-  let score = 0;
-  for (const word of words) {
-    if (positive.has(word)) score++;
-    if (negative.has(word)) score--;
-  }
-  if (score > 0) return "Positive";
-  if (score < 0) return "Negative";
-  return "Neutral";
+function analyze(tweet) {
+  const words = new Set(tweet.toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/));
+  const hits = [...words].filter(word => positive.has(word) || negative.has(word));
+  const score = hits.reduce((sum, word) => sum + (positive.has(word) ? 1 : -1), 0);
+  const label = score > 0 ? "Positive" : score < 0 ? "Negative" : "Neutral";
+  return {hits, label};
 }
 
-document.querySelector("form").onsubmit = event => {
-  event.preventDefault();
-  const output = document.querySelector("output");
-  const result = classify(document.querySelector("input").value);
-  output.className = result;
-  output.textContent = "Your result: " + result;
-};
+const stages = [
+  {
+    title: "Publish three messages",
+    detail: "The Python producer picks sample tweets and sends each one as a separate message. In the running project, it waits 0.8–2 seconds between sends.",
+    code: "producer.send(TOPIC, value=tweet)\nproducer.flush()",
+    columns: ["Send time", "Message value"],
+    rows: tweets.map((text, i) => [[ "+0.5 s", "+2.0 s", "+3.4 s" ][i], text])
+  },
+  {
+    title: "Append messages to twitter-topic",
+    detail: "Kafka keeps records in order within each partition. This example uses partition 0 and illustrative offsets 40–42. Spark subscribes with startingOffsets set to latest, so these messages arrive after it starts.",
+    code: '.format("kafka")\n.option("subscribe", "twitter-topic")\n.option("startingOffsets", "latest")',
+    columns: ["Partition", "Offset", "Value"],
+    rows: tweets.map((text, i) => [0, 40 + i, text])
+  },
+  {
+    title: "Process one five-second micro-batch",
+    detail: "At the next trigger, Spark reads offsets 40–42 together, converts the values to text, cleans them and drops empty rows. The Scala function counts distinct positive and negative keywords. A tie gives a neutral result.",
+    code: 'val analyzed = tweets\n  .withColumn("sentiment", classifyTweet(col("tweet")))',
+    columns: ["Offset", "Matched words", "Sentiment"],
+    rows: tweets.map((text, i) => {
+      const result = analyze(text);
+      return [40 + i, result.hits.join(", ") || "No matches", result.label];
+    })
+  },
+  {
+    title: "Print the classified batch",
+    detail: "Append mode prints the three new results. The next read for this partition begins at offset 43. Reading these records does not delete them from Kafka.",
+    code: '.outputMode("append")\n.format("console")\n.trigger(Trigger.ProcessingTime("5 seconds"))',
+    columns: ["Tweet", "Sentiment"],
+    rows: tweets.map(text => [text, analyze(text).label])
+  }
+];
 
-const feed = document.querySelector("ul");
-const stats = document.querySelector("#stats");
-const bar = document.querySelector("#bar");
-const toggle = document.querySelector("#toggle");
-let cursor = 0;
-function advance() {
-  const tweet = samples[cursor];
-  cursor = (cursor + 7) % samples.length;
-  const row = document.createElement("li");
-  const label = document.createElement("b");
-  label.className = label.textContent = classify(tweet);
-  row.append(tweet, label);
-  feed.prepend(row);
-  if (feed.children.length > 6) feed.lastChild.remove();
-  stats.replaceChildren();
-  bar.replaceChildren();
-  for (const name of ["Positive", "Neutral", "Negative"]) {
-    const count = feed.getElementsByClassName(name).length;
-    const item = document.createElement("span");
-    item.className = name;
-    item.textContent = name + " " + count;
-    stats.append(item);
-    const segment = document.createElement("span");
-    segment.className = name;
-    segment.style.flex = count;
-    bar.append(segment);
+const select = selector => document.querySelector(selector);
+const buttons = [...document.querySelectorAll("nav button")];
+let current = 0;
+
+function fillTable(section, rows, tag) {
+  section.replaceChildren();
+  for (const values of rows) {
+    const row = section.insertRow();
+    for (const value of values) {
+      const cell = document.createElement(tag);
+      cell.textContent = value;
+      if (["Positive", "Negative", "Neutral"].includes(value)) cell.className = value;
+      row.append(cell);
+    }
   }
 }
-for (let i = 0; i < 6; i++) advance();
-let timer = setInterval(advance, 4000);
-toggle.onclick = () => {
-  if (timer) {
-    clearInterval(timer);
-    timer = null;
-  } else {
-    timer = setInterval(advance, 4000);
-  }
-  toggle.textContent = timer ? "Pause" : "Resume";
-};
+
+function show(index) {
+  current = index;
+  const stage = stages[index];
+  buttons.forEach((button, i) => button.setAttribute("aria-current", i === index ? "step" : "false"));
+  select("#position").textContent = "Stage " + (index + 1) + " of 4";
+  select("#source").href = "https://github.com/nmit-1nt23cs006/Real-Time-Twitter-Sentiment-Analysis/blob/main/" +
+    (index === 0 ? "producer/tweet_producer.py" : "spark-streaming/src/main/scala/sentiment/SentimentAnalysis.scala");
+  select("h2").textContent = stage.title;
+  select("#detail").textContent = stage.detail;
+  select("code").textContent = stage.code;
+  fillTable(select("thead"), [stage.columns], "th");
+  fillTable(select("tbody"), stage.rows, "td");
+  select("#back").disabled = index === 0;
+  select("#next").textContent = ["Next: Kafka →", "Next: Spark →", "Next: Console →", "Restart ↻"][index];
+}
+
+buttons.forEach((button, i) => button.onclick = () => show(i));
+select("#back").onclick = () => show(current - 1);
+select("#next").onclick = () => show((current + 1) % stages.length);
+show(0);
 </script>
 </html>
