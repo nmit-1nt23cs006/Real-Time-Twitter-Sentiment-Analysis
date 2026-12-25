@@ -1,7 +1,5 @@
 # Real-Time Twitter Sentiment Analysis
 
-![Scala](https://img.shields.io/badge/Scala-264653?style=flat-square) ![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-20645D?style=flat-square) ![Apache Spark](https://img.shields.io/badge/Apache%20Spark-46576D?style=flat-square)
-
 [Run the interactive demo](https://real-time-twitter-sentiment-analysi.vercel.app) · [Portfolio](https://portfolio-nu-smoky-34.vercel.app) · [LinkedIn](https://linkedin.com/in/abhinav-gupta99109)
 
 Follow a sample tweet from a Python producer through Kafka and Spark Structured Streaming. A Scala function counts positive and negative keywords and assigns a sentiment label.
