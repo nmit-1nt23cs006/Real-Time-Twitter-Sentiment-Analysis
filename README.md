@@ -1,21 +1,20 @@
 # Real-Time Twitter Sentiment Analysis
-### Scala · Apache Spark Structured Streaming · Apache Kafka
 
-```
-[Tweet Producer (Python)]
-        │
-        ▼  (messages)
-[Apache Kafka]  ←── twitter-topic
-        │
-        ▼  (readStream)
-[Spark Structured Streaming]
-        │
-        ▼  (keyword sentiment UDF)
-[Console Output]
-  Tweet: I love AI  →  Positive ✅
-```
+[Run the interactive demo](https://real-time-twitter-sentiment-analysi.vercel.app) · [Portfolio](https://portfolio-nu-smoky-34.vercel.app) · [LinkedIn](https://linkedin.com/in/abhinav-gupta99109)
 
----
+Follow a sample tweet from a Python producer through Kafka and Spark Structured Streaming. A Scala function counts positive and negative keywords and assigns a sentiment label.
+
+**Hosted demo** — The browser simulates the pipeline using sample tweets. Select a stage to inspect how a message changes.
+
+**Local pipeline** — Run the producer, Kafka broker and Spark job below to process a stream of synthetic tweets.
+
+```mermaid
+flowchart LR
+ A[Python producer] --> B[Kafka topic]
+ B --> C[Spark Structured Streaming]
+ C --> D[Scala sentiment function]
+ D --> E[Console output]
+```
 
 ## 1. Folder Structure
 
@@ -287,7 +286,7 @@ Steps:
 
 ---
 
-## 8. BONUS: The Big Picture
+## 8. Pipeline architecture
 
 ### Where is Kafka used?
 Kafka acts as the **message broker / data bus**. The producer writes fake tweets to the `twitter-topic` partition. Kafka durably stores each message and lets Spark read them in order, at its own pace. This **decouples** the producer from the consumer — you can restart Spark without losing messages.
