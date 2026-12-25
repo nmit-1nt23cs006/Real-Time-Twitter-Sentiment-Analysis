@@ -48,11 +48,50 @@ td,th {padding:9px 3px;overflow-wrap:anywhere}
 header,footer {font-size:14px}
 footer button {padding:10px}
 }
+#stream {margin-bottom:36px}
+#stream h2 {font-size:20px}
+#stream small {display:block;margin-top:5px}
+#stream button {min-width:100px}
+.metrics {display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}
+.metrics div {background:#091322;padding:14px;border-radius:10px}
+.metrics b {display:block;font:600 20px/1.7 monospace;color:#8ac6ff}
+.metrics div:nth-child(2) b {color:#ccb3ff}
+.metrics div:nth-child(3) b {color:#ffbb83}
+.metrics div:last-child b {color:#6ee4c2}
+progress {width:100%;accent-color:#6ee4c2;height:8px}
+#incoming {min-height:68px;margin:12px 0}
+#stream td:nth-child(2) {width:55%}
+#stream td:last-child {word-break:normal;overflow-wrap:normal}
+#stream table {margin-bottom:0}
+@media(max-width:650px){
+.metrics {grid-template-columns:1fr 1fr}
+.metrics div {padding:9px}
+.metrics b {font-size:16px}
+#stream td:nth-child(2) {width:auto}
+}
 </style>
 <main>
 <header><strong>Twitter sentiment pipeline</strong><a href="https://github.com/nmit-1nt23cs006/Real-Time-Twitter-Sentiment-Analysis">Source code ↗</a></header>
 <h1>From Kafka to Spark</h1>
-<p>Follow three sample tweets through one micro-batch. Select a stage to inspect its records and code. This walkthrough uses fixed examples and runs entirely in your browser.</p>
+<article id="stream">
+<div class="row">
+<h2><strong id="state">● Running</strong> · Pipeline simulation</h2>
+<button id="pause">Pause</button>
+</div>
+<small>Browser simulation using the project’s sample tweets and Scala keyword rules. No live Twitter, Kafka or Spark connection.</small>
+<div class="metrics">
+<div>Python producer<b id="sent"></b></div>
+<div>Kafka queue<b id="pending"></b></div>
+<div>Spark trigger<b id="clock"></b></div>
+<div>Console output<b id="processed"></b></div>
+</div>
+<progress aria-label="Time elapsed in five-second window" max="5000" value="0"></progress>
+<code id="incoming"></code>
+<div class="row"><b>Recent console output</b><span class="caption" id="batch"></span></div>
+<table><thead><tr><th>Offset</th><th>Tweet</th><th>Result</th></tr></thead><tbody id="results"></tbody></table>
+</article>
+<h2>Inspect a single batch</h2>
+<p>Select a stage to explore a fixed example while the simulation runs above.</p>
 <nav aria-label="Pipeline stages">
 <button style="--ink:#83baff"><i>{ }</i><b>Python producer</b><small>Publish tweets</small></button>
 <button style="--ink:#c5a3ff"><i>▥</i><b>Apache Kafka</b><small>twitter-topic</small></button>
@@ -145,11 +184,11 @@ function show(index) {
   select("#position").textContent = "Stage " + (index + 1) + " of 4";
   select("#source").href = "https://github.com/nmit-1nt23cs006/Real-Time-Twitter-Sentiment-Analysis/blob/main/" +
     (index === 0 ? "producer/tweet_producer.py" : "spark-streaming/src/main/scala/sentiment/SentimentAnalysis.scala");
-  select("h2").textContent = stage.title;
+  select("article[aria-live] h2").textContent = stage.title;
   select("#detail").textContent = stage.detail;
-  select("code").textContent = stage.code;
-  fillTable(select("thead"), [stage.columns], "th");
-  fillTable(select("tbody"), stage.rows, "td");
+  select("article[aria-live] code").textContent = stage.code;
+  fillTable(select("article[aria-live] thead"), [stage.columns], "th");
+  fillTable(select("article[aria-live] tbody"), stage.rows, "td");
   select("#back").disabled = index === 0;
   select("#next").textContent = ["Next: Kafka →", "Next: Spark →", "Next: Console →", "Restart ↻"][index];
 }
@@ -158,5 +197,93 @@ buttons.forEach((button, i) => button.onclick = () => show(i));
 select("#back").onclick = () => show(current - 1);
 select("#next").onclick = () => show((current + 1) % stages.length);
 show(0);
+
+const samples =  [
+  "I love AI and machine learning so much!",
+  "This is an awesome day, feeling great!",
+  "Spark is fantastic for big data processing",
+  "I am so happy with the new Python release",
+  "This coffee is wonderful, best morning ever",
+  "What an amazing concert last night, loved it!",
+  "The new phone is great, excellent camera quality",
+  "Feeling happy and positive today, good vibes only",
+  "Just got a promotion! This is wonderful news",
+  "The food here is excellent, absolutely love this place",
+  "I hate traffic jams so much, this is the worst",
+  "This laptop is terrible, worst purchase I ever made",
+  "Feeling really sad and tired today",
+  "The customer service was awful and horrible",
+  "I hate when apps crash with no warning",
+  "This is the worst movie I have ever seen",
+  "Bad weather ruined our entire trip, so sad",
+  "Disgusting food quality, would not recommend",
+  "The network is down again, this is terrible",
+  "I hate Mondays, such a bad start to the week",
+  "Just read an interesting article about space",
+  "Going to the gym later today",
+  "Watched a documentary about oceans",
+  "Trying out a new recipe tonight",
+  "The meeting is rescheduled to Thursday"
+];
+const pending = [];
+const recent = [];
+let sent = 0;
+let processed = 0;
+let batch = 0;
+let elapsed = 0;
+let nextSend = 0;
+let nextTrigger = 5000;
+let previous = performance.now();
+let paused = false;
+
+function publish() {
+  const tweet = samples[Math.floor(Math.random() * samples.length)];
+  const offset = sent++;
+  pending.push({offset, tweet});
+  select("#incoming").textContent = "twitter-topic  /  partition 0  /  offset " + offset + "\n" + tweet;
+  nextSend += 800 + Math.random() * 1200;
+}
+
+function flushBatch() {
+  batch++;
+  for (const record of pending) {
+    recent.unshift([record.offset, record.tweet, analyze(record.tweet).label]);
+  }
+  processed += pending.length;
+  select("#batch").textContent = "Batch " + batch + " · " + pending.length + " rows";
+  pending.length = 0;
+  recent.length = Math.min(6, recent.length);
+  fillTable(select("#results"), recent, "td");
+  nextTrigger += 5000;
+}
+
+function tick() {
+  if (paused) return;
+  const now = performance.now();
+  // Limit catch-up after a suspended tab so returning never creates a burst.
+  elapsed += Math.min(1000, now - previous);
+  previous = now;
+  while (Math.min(nextSend, nextTrigger) <= elapsed) {
+    if (nextTrigger <= nextSend) flushBatch();
+    else publish();
+  }
+  select("#sent").textContent = sent + " sent";
+  select("#pending").textContent = pending.length + " waiting";
+  select("#processed").textContent = processed + " rows";
+  select("#clock").textContent = ((nextTrigger - elapsed) / 1000).toFixed(1) + " s";
+  select("progress").value = elapsed % 5000;
+}
+
+select("#pause").onclick = () => {
+  paused = !paused;
+  previous = performance.now();
+  select("#pause").textContent = paused ? "Resume" : "Pause";
+  select("#state").textContent = paused ? "Ⅱ Paused" : "● Running";
+};
+
+select("#results").insertRow().insertCell().colSpan = 3;
+select("#results td").textContent = "Waiting for the first five-second batch…";
+tick();
+setInterval(tick, 100);
 </script>
 </html>
